@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { BOT_PERSONALITY_LIST } from "../bot/index.ts";
-import { BUILT_IN_RULE_PRESETS, type RulePreset } from "../domain/index.ts";
+import type { RulePreset } from "../domain/index.ts";
 import { type BotSetupSlot, DEFAULT_SETUP, useGameStore } from "../store/gameStore.ts";
+import { CustomRuleImport } from "./CustomRuleImport.tsx";
 
 const DEFAULT_BOT_SLOTS: readonly BotSetupSlot[] = [
   { id: "bot-1", name: "안정 봇", personalityId: "conservative" },
@@ -57,11 +58,12 @@ function RulePresetSelector(params: {
   readonly presets: readonly RulePreset[];
   readonly selectedId: string;
   readonly onSelect: (rule: RulePreset) => void;
+  readonly onImportCustom: (rule: RulePreset) => void;
 }) {
   const selected = params.presets.find((r) => r.id === params.selectedId) ?? params.presets[0];
   return (
-    <div className="rounded-xl border border-slate-700/80 bg-slate-900/70 p-4">
-      <label className="mb-2 block text-sm font-semibold text-slate-200" htmlFor="rule-preset">
+    <div className="flex flex-col gap-2 rounded-xl border border-slate-700/80 bg-slate-900/70 p-4">
+      <label className="block text-sm font-semibold text-slate-200" htmlFor="rule-preset">
         게임 룰 프리셋
       </label>
       <select
@@ -79,7 +81,8 @@ function RulePresetSelector(params: {
           </option>
         ))}
       </select>
-      {selected && <p className="mt-2 text-xs text-slate-400">{selected.descriptionKo}</p>}
+      {selected && <p className="text-xs text-slate-400">{selected.descriptionKo}</p>}
+      <CustomRuleImport onImport={params.onImportCustom} />
     </div>
   );
 }
@@ -118,9 +121,47 @@ function BotRosterSection(params: {
   );
 }
 
+function SetupHeader() {
+  return (
+    <header className="text-center">
+      <p className="text-xs font-semibold uppercase tracking-widest text-amber-400">
+        3D Tabletop Yacht Dice
+      </p>
+      <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-white">
+        요트 다이스 (Yacht Dice)
+      </h1>
+      <p className="mt-2 text-sm text-slate-400">
+        성향별 AI 봇 1~3명과 함께 즐기는 메타데이터 룰 기반 3D 요트 게임
+      </p>
+    </header>
+  );
+}
+
+function HumanNameField(params: {
+  readonly value: string;
+  readonly onChange: (next: string) => void;
+}) {
+  return (
+    <div>
+      <label className="mb-1.5 block text-sm font-semibold text-slate-200" htmlFor="human-name">
+        플레이어 이름
+      </label>
+      <input
+        id="human-name"
+        type="text"
+        value={params.value}
+        onChange={(e) => params.onChange(e.target.value)}
+        className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-amber-400 focus:outline-none"
+      />
+    </div>
+  );
+}
+
 /** Match configuration screen allowing 1 human + 1..3 bots and rule preset selection. */
 export function SetupScreen() {
   const startMatch = useGameStore((s) => s.startMatch);
+  const availablePresets = useGameStore((s) => s.availablePresets);
+  const addCustomPreset = useGameStore((s) => s.addCustomPreset);
   const lastSetup = useGameStore((s) => s.lastSetup) ?? DEFAULT_SETUP;
   const [humanName, setHumanName] = useState(lastSetup.humanName);
   const [selectedRule, setSelectedRule] = useState<RulePreset>(lastSetup.rule);
@@ -136,34 +177,17 @@ export function SetupScreen() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-6 px-4 py-8">
-      <header className="text-center">
-        <p className="text-xs font-semibold uppercase tracking-widest text-amber-400">
-          3D Tabletop Yacht Dice
-        </p>
-        <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-white">
-          요트 다이스 (Yacht Dice)
-        </h1>
-        <p className="mt-2 text-sm text-slate-400">
-          성향별 AI 봇 1~3명과 함께 즐기는 메타데이터 룰 기반 3D 요트 게임
-        </p>
-      </header>
+      <SetupHeader />
       <section className="flex flex-col gap-5 rounded-2xl border border-slate-800 bg-slate-900/60 p-6 shadow-2xl">
-        <div>
-          <label className="mb-1.5 block text-sm font-semibold text-slate-200" htmlFor="human-name">
-            플레이어 이름
-          </label>
-          <input
-            id="human-name"
-            type="text"
-            value={humanName}
-            onChange={(e) => setHumanName(e.target.value)}
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-amber-400 focus:outline-none"
-          />
-        </div>
+        <HumanNameField value={humanName} onChange={setHumanName} />
         <RulePresetSelector
-          presets={BUILT_IN_RULE_PRESETS}
+          presets={availablePresets}
           selectedId={selectedRule.id}
           onSelect={setSelectedRule}
+          onImportCustom={(preset) => {
+            addCustomPreset(preset);
+            setSelectedRule(preset);
+          }}
         />
         <BotRosterSection
           botCount={botCount}

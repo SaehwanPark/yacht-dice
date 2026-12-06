@@ -1,12 +1,13 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { type DieFace, sumDice } from "../dice.ts";
-import { evaluateCategoryScore, getCategoryMaxScore } from "./evaluators.ts";
-import { YACHT_51_PRESET } from "./presets/index.ts";
+import { evaluateCategoryScore, evaluateTurnScore, getCategoryMaxScore } from "./evaluators.ts";
+import { BUILT_IN_RULE_PRESETS, CLASSIC_YAHTZEE_PRESET, YACHT_51_PRESET } from "./presets/index.ts";
 import { parseRulePreset } from "./schema.ts";
 
 const dieFaceArb = fc.integer({ min: 1, max: 6 }) as fc.Arbitrary<DieFace>;
 const dice5Arb = fc.array(dieFaceArb, { minLength: 5, maxLength: 5 });
+const presetArb = fc.constantFrom(...BUILT_IN_RULE_PRESETS);
 
 function shuffleWithOrder(dice: readonly DieFace[], keys: readonly number[]): DieFace[] {
   return dice
@@ -16,17 +17,18 @@ function shuffleWithOrder(dice: readonly DieFace[], keys: readonly number[]): Di
 }
 
 describe("rule evaluators & schema contracts", () => {
-  it("scores are always non-negative, bounded by theoretical max, and permutation-invariant", () => {
+  it("scores are non-negative, bounded by max, and permutation-invariant across all presets", () => {
     fc.assert(
       fc.property(
+        presetArb,
         dice5Arb,
         fc.array(fc.integer(), { minLength: 5, maxLength: 5 }),
-        (dice, shuffleKeys) => {
+        (preset, dice, shuffleKeys) => {
           const shuffled = shuffleWithOrder(dice, shuffleKeys);
-          for (const category of YACHT_51_PRESET.categories) {
-            const score = evaluateCategoryScore(dice, category, YACHT_51_PRESET.config);
-            const shuffledScore = evaluateCategoryScore(shuffled, category, YACHT_51_PRESET.config);
-            const maxScore = getCategoryMaxScore(category, YACHT_51_PRESET.config);
+          for (const category of preset.categories) {
+            const score = evaluateCategoryScore(dice, category, preset.config);
+            const shuffledScore = evaluateCategoryScore(shuffled, category, preset.config);
+            const maxScore = getCategoryMaxScore(category, preset.config);
 
             expect(score).toBeGreaterThanOrEqual(0);
             expect(score).toBeLessThanOrEqual(maxScore);
@@ -56,20 +58,34 @@ describe("rule evaluators & schema contracts", () => {
     );
   });
 
-  it("disallows 5-of-a-kind as Full House when config.allowFiveOfAKindAsFullHouse is false", () => {
-    const fullHouse = YACHT_51_PRESET.categories.find((c) => c.id === "full_house");
-    expect(fullHouse).toBeDefined();
-    if (!fullHouse) return;
-
-    const strictConfig = {
-      ...YACHT_51_PRESET.config,
-      allowFiveOfAKindAsFullHouse: false,
-    };
+  it("enforces Classic Yahtzee fixed Full House, +100 Yahtzee Bonus, and Joker scoring", () => {
+    const fullHouse = CLASSIC_YAHTZEE_PRESET.categories.find((c) => c.id === "full_house");
+    const largeStraight = CLASSIC_YAHTZEE_PRESET.categories.find((c) => c.id === "large_straight");
+    expect(fullHouse && largeStraight).toBeDefined();
+    if (!fullHouse || !largeStraight) return;
 
     fc.assert(
       fc.property(dieFaceArb, (face) => {
         const fiveSame: readonly DieFace[] = [face, face, face, face, face];
-        expect(evaluateCategoryScore(fiveSame, fullHouse, strictConfig)).toBe(0);
+        // Without existing Yahtzee (>0), strict Full House does not accept 5-of-a-kind
+        expect(evaluateCategoryScore(fiveSame, fullHouse, CLASSIC_YAHTZEE_PRESET.config)).toBe(0);
+
+        // With Yahtzee already scored (50), Joker + Yahtzee Bonus apply
+        const bonusFullHouse = evaluateTurnScore({
+          dice: fiveSame,
+          category: fullHouse,
+          rule: CLASSIC_YAHTZEE_PRESET,
+          existingScores: { yahtzee: 50 },
+        });
+        expect(bonusFullHouse).toEqual({ points: 25, awardsYachtBonus: true });
+
+        const bonusStraight = evaluateTurnScore({
+          dice: fiveSame,
+          category: largeStraight,
+          rule: CLASSIC_YAHTZEE_PRESET,
+          existingScores: { yahtzee: 50 },
+        });
+        expect(bonusStraight).toEqual({ points: 40, awardsYachtBonus: true });
       }),
     );
   });

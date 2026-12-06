@@ -5,6 +5,7 @@ import {
   exhaustiveCheck,
   type GameState,
   getOpenCategories,
+  isAllSameFace,
   type KeepMask,
 } from "../domain/index.ts";
 import { getPersonalityProfile, type PersonalityProfile } from "./personalities.ts";
@@ -65,6 +66,7 @@ function decideChoosingKeep(params: {
     player,
     openCategories,
     profile,
+    isYachtRoll: isAllSameFace(state.phase.dice),
   });
   if (!immediatePick) return err({ type: "GameAlreadyOver" });
 
@@ -120,6 +122,7 @@ function decideReadyToScore(params: {
     player,
     openCategories,
     profile,
+    isYachtRoll: isAllSameFace(state.phase.dice),
   });
   if (!bestPick) {
     return err({ type: "GameAlreadyOver" });

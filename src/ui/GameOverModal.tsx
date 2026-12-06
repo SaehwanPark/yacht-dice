@@ -37,6 +37,9 @@ export function GameOverModal() {
                     상단 {entry.breakdown.upperSum}
                     {entry.breakdown.upperBonus > 0 ? ` (+${entry.breakdown.upperBonus})` : ""} ·
                     하단 {entry.breakdown.lowerSum}
+                    {entry.breakdown.yachtBonusPoints > 0
+                      ? ` · 보너스 야찌 +${entry.breakdown.yachtBonusPoints}`
+                      : ""}
                   </p>
                 </div>
                 <span className="text-xl font-black text-amber-300">{entry.breakdown.total}</span>

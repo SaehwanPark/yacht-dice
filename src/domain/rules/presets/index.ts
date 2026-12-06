@@ -6,7 +6,9 @@ function unwrapBuiltInPreset(raw: unknown): RulePreset {
   const result = parseRulePreset(raw);
   if (result.isErr()) {
     const detail =
-      result.error.type === "InvalidRulePreset" ? result.error.issues.join(", ") : result.error.type;
+      result.error.type === "InvalidRulePreset"
+        ? result.error.issues.join(", ")
+        : result.error.type;
     throw new Error(`Invalid built-in preset: ${detail}`);
   }
   return result.value;
