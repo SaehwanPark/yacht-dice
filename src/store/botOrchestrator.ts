@@ -86,8 +86,12 @@ export async function performVisualRoll(params: {
   readonly ports: OrchestratorPorts;
 }): Promise<void> {
   if (params.skip3D) return;
-  params.ports.sound.playCupShake();
-  params.ports.sound.playDiceRollCollision(params.outcomes.length);
+  try {
+    params.ports.sound.playCupShake();
+    params.ports.sound.playDiceRollCollision(params.outcomes.length);
+  } catch {
+    // Audio errors must not abort the visual roll.
+  }
   await params.ports.diceVisual.rollPredetermined(params.outcomes);
 }
 
@@ -117,11 +121,15 @@ async function executeBotRollStep(params: {
     statusMessage: `${params.playerName} (${params.profileName}): ${verb}`,
   });
 
-  await performVisualRoll({
-    outcomes: rolled.value.rolledOutcomes,
-    skip3D: skipBot3D,
-    ports: params.ports,
-  });
+  try {
+    await performVisualRoll({
+      outcomes: rolled.value.rolledOutcomes,
+      skip3D: skipBot3D,
+      ports: params.ports,
+    });
+  } catch {
+    // Recover visual rolling lock if 3D playback throws.
+  }
   if (params.token !== params.ports.getToken()) return false;
   params.ports.setRng(rolled.value.nextRng);
   params.setState({ gameState: rolled.value.state, isRollingVisual: false });
@@ -147,8 +155,12 @@ async function executeBotScoreStep(params: {
     points: scored.value.points,
     awardsYachtBonus: scored.value.awardsYachtBonus,
   });
-  if (flash?.isYacht) params.ports.sound.playYachtCelebration();
-  else params.ports.sound.playScoreEntry(scored.value.points);
+  try {
+    if (flash?.isYacht) params.ports.sound.playYachtCelebration();
+    else params.ports.sound.playScoreEntry(scored.value.points);
+  } catch {
+    // Ignore audio errors during bot score entry.
+  }
 
   params.ports.diceVisual.clear();
   params.setState({

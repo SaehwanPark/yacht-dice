@@ -56,6 +56,13 @@ function playArbitraryTurn(
   return { state: scored.state, rng };
 }
 
+function assertChoosingKeep(state: GameState) {
+  if (state.phase.kind !== "ChoosingKeep") {
+    throw new Error(`Expected ChoosingKeep, got ${state.phase.kind}`);
+  }
+  return state.phase;
+}
+
 describe("game state machine contracts", () => {
   it("rejects invalid player counts (< 1 or > 4)", () => {
     fc.assert(
@@ -162,5 +169,42 @@ describe("game state machine contracts", () => {
     expect(breakdown.upperSum).toBe(63);
     expect(breakdown.upperBonus).toBe(35);
     expect(breakdown.total).toBe(98);
+  });
+
+  it("preserves kept dice across sequential rerolls and toggles keep mask cleanly", () => {
+    fc.assert(
+      fc.property(
+        fc.integer(),
+        fc.array(fc.integer({ min: 0, max: 4 }), { minLength: 1, maxLength: 5 }),
+        (seed, toggleIndices) => {
+          const initial = expectOk(createGame({ rule: YACHT_51_PRESET, players: makePlayers(1) }));
+          const firstRoll = expectOk(rollDice(initial, xoroshiro128plus(seed)));
+          let state = firstRoll.state;
+
+          for (const idx of toggleIndices) {
+            const beforeMask = assertChoosingKeep(state).keepMask;
+            const toggled = expectOk(toggleKeep(state, idx));
+            expect(assertChoosingKeep(toggled).keepMask[idx]).toBe(!beforeMask[idx]);
+            const reverted = expectOk(toggleKeep(toggled, idx));
+            expect(assertChoosingKeep(reverted).keepMask).toEqual(beforeMask);
+            state = toggled;
+          }
+
+          const phaseBefore = assertChoosingKeep(state);
+          const rerolled = expectOk(rollDice(state, firstRoll.nextRng));
+          if (
+            rerolled.state.phase.kind === "WaitingRoll" ||
+            rerolled.state.phase.kind === "GameOver"
+          ) {
+            throw new Error(`Unexpected phase after reroll: ${rerolled.state.phase.kind}`);
+          }
+          expect(rerolled.state.phase.keepMask).toEqual(phaseBefore.keepMask);
+          for (const [i, kept] of phaseBefore.keepMask.entries()) {
+            if (kept) expect(rerolled.state.phase.dice[i]).toBe(phaseBefore.dice[i]);
+          }
+        },
+      ),
+      { numRuns: 50 },
+    );
   });
 });

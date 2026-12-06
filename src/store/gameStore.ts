@@ -120,7 +120,11 @@ async function performHumanRoll(getState: StoreGet, setState: StoreSet): Promise
 
   const token = matchToken;
   setState({ isRollingVisual: true, errorMessage: null, statusMessage: "주사위가 구르는 중..." });
-  await performVisualRoll({ outcomes: rolled.value.rolledOutcomes, skip3D: false, ports });
+  try {
+    await performVisualRoll({ outcomes: rolled.value.rolledOutcomes, skip3D: false, ports });
+  } catch {
+    // Visual/audio errors must not wedge the UI in isRollingVisual=true.
+  }
   if (token !== matchToken) return;
 
   rngRef = rolled.value.nextRng;
@@ -139,10 +143,14 @@ function performHumanToggleKeep(dieIndex: number, getState: StoreGet, setState: 
 
   const toggled = toggleKeep(gameState, dieIndex);
   if (toggled.isErr()) return;
-  if (toggled.value.phase.kind === "ChoosingKeep") {
-    sound.playKeepToggle(Boolean(toggled.value.phase.keepMask[dieIndex]));
-  }
   setState({ gameState: toggled.value, errorMessage: null });
+  if (toggled.value.phase.kind === "ChoosingKeep") {
+    try {
+      sound.playKeepToggle(Boolean(toggled.value.phase.keepMask[dieIndex]));
+    } catch {
+      // Ignore audio errors after state is updated.
+    }
+  }
 }
 
 async function performHumanScoreCategory(
@@ -168,8 +176,12 @@ async function performHumanScoreCategory(
     points: scored.value.points,
     awardsYachtBonus: scored.value.awardsYachtBonus,
   });
-  if (flash?.isYacht) sound.playYachtCelebration();
-  else sound.playScoreEntry(scored.value.points);
+  try {
+    if (flash?.isYacht) sound.playYachtCelebration();
+    else sound.playScoreEntry(scored.value.points);
+  } catch {
+    // Ignore audio errors during score entry.
+  }
 
   diceVisual.clear();
   const token = matchToken;
