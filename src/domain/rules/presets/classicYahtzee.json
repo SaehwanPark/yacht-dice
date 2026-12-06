@@ -1,0 +1,124 @@
+{
+  "id": "classicYahtzee",
+  "name": "Classic Yahtzee",
+  "nameKo": "클래식 야찌 (Yahtzee)",
+  "description": "Traditional 13-round Yahtzee rules with 3 of a Kind, fixed 25 Full House, 30/40 Straights, +100 Yahtzee Bonus, and Joker rule.",
+  "descriptionKo": "전통 13라운드 야찌 룰입니다. 쓰리 오브 어 카인드, 고정 25점 풀하우스, 30/40점 스트레이트, +100점 보너스 야찌 및 조커 룰이 적용됩니다.",
+  "config": {
+    "diceCount": 5,
+    "maxRollsPerTurn": 3,
+    "upperBonusThreshold": 63,
+    "upperBonusPoints": 35,
+    "allowFiveOfAKindAsFullHouse": false,
+    "allowFiveOfAKindAsFourOfAKind": true,
+    "yachtBonusPoints": 100,
+    "enableJokerRule": true
+  },
+  "categories": [
+    {
+      "id": "aces",
+      "label": "Aces",
+      "labelKo": "에이스 (1)",
+      "section": "upper",
+      "condition": { "kind": "exact_face", "face": 1 },
+      "scoring": { "kind": "sum_matching" }
+    },
+    {
+      "id": "twos",
+      "label": "Twos",
+      "labelKo": "듀스 (2)",
+      "section": "upper",
+      "condition": { "kind": "exact_face", "face": 2 },
+      "scoring": { "kind": "sum_matching" }
+    },
+    {
+      "id": "threes",
+      "label": "Threes",
+      "labelKo": "트레이 (3)",
+      "section": "upper",
+      "condition": { "kind": "exact_face", "face": 3 },
+      "scoring": { "kind": "sum_matching" }
+    },
+    {
+      "id": "fours",
+      "label": "Fours",
+      "labelKo": "포 (4)",
+      "section": "upper",
+      "condition": { "kind": "exact_face", "face": 4 },
+      "scoring": { "kind": "sum_matching" }
+    },
+    {
+      "id": "fives",
+      "label": "Fives",
+      "labelKo": "파이브 (5)",
+      "section": "upper",
+      "condition": { "kind": "exact_face", "face": 5 },
+      "scoring": { "kind": "sum_matching" }
+    },
+    {
+      "id": "sixes",
+      "label": "Sixes",
+      "labelKo": "식스 (6)",
+      "section": "upper",
+      "condition": { "kind": "exact_face", "face": 6 },
+      "scoring": { "kind": "sum_matching" }
+    },
+    {
+      "id": "three_of_a_kind",
+      "label": "3 of a Kind",
+      "labelKo": "쓰리 오브 어 카인드",
+      "section": "lower",
+      "condition": { "kind": "n_of_a_kind", "n": 3 },
+      "scoring": { "kind": "sum_all" }
+    },
+    {
+      "id": "four_of_a_kind",
+      "label": "4 of a Kind",
+      "labelKo": "포 오브 어 카인드",
+      "section": "lower",
+      "condition": { "kind": "n_of_a_kind", "n": 4 },
+      "scoring": { "kind": "sum_all" }
+    },
+    {
+      "id": "full_house",
+      "label": "Full House",
+      "labelKo": "풀 하우스",
+      "section": "lower",
+      "condition": { "kind": "full_house" },
+      "scoring": { "kind": "fixed_points", "points": 25 }
+    },
+    {
+      "id": "small_straight",
+      "label": "Small Straight",
+      "labelKo": "스몰 스트레이트",
+      "section": "lower",
+      "condition": { "kind": "straight", "length": 4 },
+      "scoring": { "kind": "fixed_points", "points": 30 }
+    },
+    {
+      "id": "large_straight",
+      "label": "Large Straight",
+      "labelKo": "라지 스트레이트",
+      "section": "lower",
+      "condition": { "kind": "straight", "length": 5 },
+      "scoring": { "kind": "fixed_points", "points": 40 }
+    },
+    {
+      "id": "yahtzee",
+      "label": "Yahtzee",
+      "labelKo": "야찌 (Yahtzee)",
+      "section": "lower",
+      "condition": { "kind": "n_of_a_kind", "n": 5 },
+      "scoring": { "kind": "fixed_points", "points": 50 },
+      "isYachtBonusTrigger": true
+    },
+    {
+      "id": "chance",
+      "label": "Chance",
+      "labelKo": "찬스",
+      "section": "lower",
+      "condition": { "kind": "any" },
+      "scoring": { "kind": "sum_all" }
+    }
+  ]
+}
