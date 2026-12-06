@@ -1,31 +1,38 @@
 import type { DieFace } from "../domain/index.ts";
 import { useGameStore } from "../store/gameStore.ts";
 import { DiceFaceGlyph } from "./DiceFaceGlyph.tsx";
+import { getUiCopy, type UiCopy } from "./i18n.ts";
 
 function getKeepDockSubtitle(params: {
+  readonly copy: UiCopy["keep"];
   readonly isHumanTurn: boolean;
   readonly isRollingVisual: boolean;
   readonly phaseKind: "WaitingRoll" | "ChoosingKeep" | "ReadyToScore";
 }): string {
-  if (!params.isHumanTurn) return "봇 차례 동기화 영역";
-  if (params.isRollingVisual) return "주사위 굴리는 중...";
-  if (params.phaseKind === "ChoosingKeep") return "클릭하여 주사위 유지/해제";
-  if (params.phaseKind === "ReadyToScore") return "최종 굴림 완료 · 점수판에서 족보 선택";
-  return "주사위를 굴려 턴을 시작하세요";
+  if (!params.isHumanTurn) return params.copy.botSync;
+  if (params.isRollingVisual) return params.copy.rolling;
+  if (params.phaseKind === "ChoosingKeep") return params.copy.clickToToggle;
+  if (params.phaseKind === "ReadyToScore") return params.copy.readyToScore;
+  return params.copy.waitRoll;
 }
 
 function KeepSlotContent(params: {
+  readonly copy: UiCopy["keep"];
   readonly face: DieFace | undefined;
   readonly kept: boolean;
   readonly isRollingSlot: boolean;
 }) {
   if (params.isRollingSlot) {
-    return <span className="animate-pulse text-xs font-semibold text-amber-300/80">굴림 중</span>;
+    return (
+      <span className="animate-pulse text-xs font-semibold text-amber-300/80">
+        {params.copy.rollingSlot}
+      </span>
+    );
   }
   if (params.face) {
     return <DiceFaceGlyph face={params.face} kept={params.kept} />;
   }
-  return <span className="text-xs font-medium text-slate-600">대기</span>;
+  return <span className="text-xs font-medium text-slate-600">{params.copy.waitingSlot}</span>;
 }
 
 /**
@@ -33,32 +40,32 @@ function KeepSlotContent(params: {
  * remains deterministic and immune to 3D raycast misclicks.
  */
 export function KeepDock() {
+  const locale = useGameStore((s) => s.locale);
   const gameState = useGameStore((s) => s.gameState);
   const isRollingVisual = useGameStore((s) => s.isRollingVisual);
   const humanToggleKeep = useGameStore((s) => s.humanToggleKeep);
 
   if (!gameState || gameState.phase.kind === "GameOver") return null;
 
+  const copy = getUiCopy(locale).keep;
   const { phase, rule, players } = gameState;
   const activePlayer = players[phase.activePlayerIndex];
   const isHumanTurn = activePlayer?.controller.kind === "human";
   const hasRolledDice = phase.kind === "ChoosingKeep" || phase.kind === "ReadyToScore";
   const canToggle = isHumanTurn && phase.kind === "ChoosingKeep" && !isRollingVisual;
 
-  const slotCount = rule.config.diceCount;
-  const slots = Array.from({ length: slotCount }, (_, idx) => {
+  const slots = Array.from({ length: rule.config.diceCount }, (_, idx) => {
     const face = hasRolledDice ? phase.dice[idx] : undefined;
     const kept = hasRolledDice ? Boolean(phase.keepMask[idx]) : false;
-    const isRollingSlot = isRollingVisual && !kept;
-    return { idx, face, kept, isRollingSlot };
+    return { idx, face, kept, isRollingSlot: isRollingVisual && !kept };
   });
 
   return (
     <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-bold text-slate-200">Keep Dock (보관 슬롯)</h2>
+        <h2 className="text-sm font-bold text-slate-200">{copy.title}</h2>
         <span className="text-xs text-slate-400">
-          {getKeepDockSubtitle({ isHumanTurn, isRollingVisual, phaseKind: phase.kind })}
+          {getKeepDockSubtitle({ copy, isHumanTurn, isRollingVisual, phaseKind: phase.kind })}
         </span>
       </div>
 
@@ -76,7 +83,7 @@ export function KeepDock() {
                 : "border-slate-700 bg-slate-950/80"
             } ${canToggle ? "cursor-pointer hover:border-amber-300" : "cursor-default opacity-85"}`}
           >
-            <KeepSlotContent face={face} kept={kept} isRollingSlot={isRollingSlot} />
+            <KeepSlotContent copy={copy} face={face} kept={kept} isRollingSlot={isRollingSlot} />
             <span
               className={`mt-1 rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wide ${
                 kept ? "bg-amber-400 text-slate-950" : "bg-slate-800 text-slate-400"

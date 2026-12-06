@@ -2,7 +2,7 @@ import type { RandomGenerator } from "pure-rand/types/RandomGenerator";
 import {
   type BotAction,
   decideBotAction,
-  getBotReaction,
+  getBotReactionBilingual,
   getPersonalityProfile,
 } from "../bot/index.ts";
 import {
@@ -15,6 +15,7 @@ import {
 } from "../domain/index.ts";
 import type { DiceVisualPort, SoundPort } from "../ports/index.ts";
 import type { BotTempo, ScoreFlash, YachtGameStore } from "./gameStore.ts";
+import type { LocalizedText } from "./locale.ts";
 
 export type StoreGet = () => YachtGameStore;
 export type StoreSet = (partial: Partial<YachtGameStore>) => void;
@@ -62,7 +63,7 @@ export function formatScoreFlash(params: {
   const bonusAfter = getPlayerScoreBreakdown(playerAfter, params.stateAfter.rule).upperBonus;
   const reaction =
     playerBefore.controller.kind === "bot"
-      ? getBotReaction({
+      ? getBotReactionBilingual({
           personalityId: playerBefore.controller.personalityId,
           points: params.points,
           isYacht,
@@ -73,7 +74,7 @@ export function formatScoreFlash(params: {
   return {
     playerId: playerBefore.id,
     playerName: playerBefore.name,
-    categoryLabel: category.labelKo,
+    categoryLabel: { ko: category.labelKo, en: category.label },
     points: params.points,
     isYacht,
     reaction,
@@ -95,10 +96,26 @@ export async function performVisualRoll(params: {
   await params.ports.diceVisual.rollPredetermined(params.outcomes);
 }
 
+function buildBotRollStatus(params: {
+  readonly playerName: string;
+  readonly profileNameKo: string;
+  readonly profileNameEn: string;
+  readonly isInitialRoll: boolean;
+}): LocalizedText {
+  return {
+    ko: `${params.playerName} (${params.profileNameKo}): ${
+      params.isInitialRoll ? "주사위를 굴립니다..." : "남은 주사위를 재굴림합니다..."
+    }`,
+    en: `${params.playerName} (${params.profileNameEn}): ${
+      params.isInitialRoll ? "Rolling dice..." : "Rerolling remaining dice..."
+    }`,
+  };
+}
+
 async function executeBotRollStep(params: {
   readonly state: GameState;
   readonly action: Extract<BotAction, { type: "RollDice" | "RerollWithKeepMask" }>;
-  readonly profileName: string;
+  readonly profile: { readonly nameKo: string; readonly name: string };
   readonly playerName: string;
   readonly token: number;
   readonly ports: OrchestratorPorts;
@@ -113,12 +130,15 @@ async function executeBotRollStep(params: {
   if (rolled.isErr()) return false;
 
   const { skipBot3D, botTempo } = params.getState();
-  const verb =
-    params.action.type === "RollDice" ? "주사위를 굴립니다..." : "남은 주사위를 재굴림합니다...";
   params.setState({
     gameState: baseState,
     isRollingVisual: !skipBot3D,
-    statusMessage: `${params.playerName} (${params.profileName}): ${verb}`,
+    statusMessage: buildBotRollStatus({
+      playerName: params.playerName,
+      profileNameKo: params.profile.nameKo,
+      profileNameEn: params.profile.name,
+      isInitialRoll: params.action.type === "RollDice",
+    }),
   });
 
   try {
@@ -167,7 +187,10 @@ async function executeBotScoreStep(params: {
     gameState: scored.value.state,
     lastScoreFlash: flash,
     statusMessage: flash
-      ? `${flash.playerName}: ${flash.categoryLabel} ${flash.points}점 기입`
+      ? {
+          ko: `${flash.playerName}: ${flash.categoryLabel.ko} ${flash.points}점 기입`,
+          en: `${flash.playerName}: Scored ${flash.points} pts in ${flash.categoryLabel.en}`,
+        }
       : null,
   });
   await sleep(getStepDelayMs(params.getState().botTempo, params.getState().skipBot3D));
@@ -191,7 +214,7 @@ export async function runBotLoop(params: {
     if (decision.isErr()) break;
     params.ports.setRng(decision.value.nextRng);
 
-    const profileName = getPersonalityProfile(active.controller.personalityId).nameKo;
+    const profile = getPersonalityProfile(active.controller.personalityId);
     const { action } = decision.value;
     const ok =
       action.type === "ScoreCategory"
@@ -206,7 +229,7 @@ export async function runBotLoop(params: {
         : await executeBotRollStep({
             state,
             action,
-            profileName,
+            profile,
             playerName: active.name,
             token: params.token,
             ports: params.ports,

@@ -17,6 +17,7 @@ import {
 } from "../domain/index.ts";
 import { type BotAction, decideBotAction } from "./decide.ts";
 import { BOT_PERSONALITIES, BOT_PERSONALITY_LIST } from "./personalities.ts";
+import { getBotReaction, getBotReactionBilingual } from "./reactions.ts";
 
 const personalityArb = fc.constantFrom(...BOT_PERSONALITY_LIST);
 
@@ -164,6 +165,30 @@ describe("bot decision contracts", () => {
     expect(decision.value.action.type).toBe("RerollWithKeepMask");
     if (decision.value.action.type === "RerollWithKeepMask") {
       expect(decision.value.action.keepMask).toEqual([true, true, true, true, false]);
+    }
+  });
+
+  it("provides non-empty bilingual KO/EN summaries and reactions across all personalities", () => {
+    for (const profile of BOT_PERSONALITY_LIST) {
+      expect(profile.name.trim().length).toBeGreaterThan(0);
+      expect(profile.nameKo.trim().length).toBeGreaterThan(0);
+      expect(profile.summary.trim().length).toBeGreaterThan(0);
+      expect(profile.summaryKo.trim().length).toBeGreaterThan(0);
+
+      const pair = getBotReactionBilingual({
+        personalityId: profile.id,
+        points: 50,
+        isYacht: true,
+        isUpperBonusUnlocked: false,
+      });
+      expect(pair?.ko.trim().length).toBeGreaterThan(0);
+      expect(pair?.en.trim().length).toBeGreaterThan(0);
+      expect(
+        getBotReaction(
+          { personalityId: profile.id, points: 0, isYacht: false, isUpperBonusUnlocked: false },
+          "en",
+        ),
+      ).toBeTruthy();
     }
   });
 });

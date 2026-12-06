@@ -1,9 +1,12 @@
 import { useEffect } from "react";
-import { type BotTempo, useGameStore } from "../store/gameStore.ts";
+import type { GameState } from "../domain/index.ts";
+import { type BotTempo, type LocalizedText, useGameStore } from "../store/gameStore.ts";
+import { getUiCopy, pickText, type UiCopy } from "./i18n.ts";
 
 const TRAY_CONTAINER_ID = "yacht-roll-tray";
 
 function TempoBar(params: {
+  readonly copy: UiCopy["tray"];
   readonly botTempo: BotTempo;
   readonly skipBot3D: boolean;
   readonly muted: boolean;
@@ -39,27 +42,28 @@ function TempoBar(params: {
             : "border-slate-700 bg-slate-950 text-slate-300 hover:text-white"
         }`}
       >
-        봇 3D 생략 {params.skipBot3D ? "ON" : "OFF"}
+        {params.copy.skipBot3D(params.skipBot3D)}
       </button>
       <button
         type="button"
         onClick={params.onToggleMute}
         className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-300 hover:text-white"
       >
-        {params.muted ? "음소거" : "사운드 ON"}
+        {params.copy.soundToggle(params.muted)}
       </button>
       <button
         type="button"
         onClick={params.onReset}
         className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-300 hover:border-rose-500/60 hover:text-rose-300"
       >
-        새 매치
+        {params.copy.newMatch}
       </button>
     </div>
   );
 }
 
 function TrayHeaderRow(params: {
+  readonly copy: UiCopy["tray"];
   readonly roundLabel: string;
   readonly activePlayerName: string | undefined;
   readonly botTempo: BotTempo;
@@ -77,10 +81,13 @@ function TrayHeaderRow(params: {
           {params.roundLabel}
         </span>
         {params.activePlayerName && (
-          <span className="text-sm font-semibold text-white">차례: {params.activePlayerName}</span>
+          <span className="text-sm font-semibold text-white">
+            {params.copy.activeTurn(params.activePlayerName)}
+          </span>
         )}
       </div>
       <TempoBar
+        copy={params.copy}
         botTempo={params.botTempo}
         skipBot3D={params.skipBot3D}
         muted={params.muted}
@@ -94,8 +101,9 @@ function TrayHeaderRow(params: {
 }
 
 function TrayFooterRow(params: {
-  readonly errorMessage: string | null;
-  readonly statusMessage: string | null;
+  readonly copy: UiCopy["tray"];
+  readonly errorText: string | null;
+  readonly statusText: string | null;
   readonly canRoll: boolean;
   readonly isRollingVisual: boolean;
   readonly isFirstRoll: boolean;
@@ -103,17 +111,17 @@ function TrayFooterRow(params: {
   readonly onRoll: () => void;
 }) {
   const buttonLabel = params.isRollingVisual
-    ? "굴리는 중..."
+    ? params.copy.rolling
     : params.isFirstRoll
-      ? "주사위 굴리기"
-      : `재굴림 (${params.rollsLeft}회 남음)`;
+      ? params.copy.rollDice
+      : params.copy.reroll(params.rollsLeft);
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
       <div className="text-xs text-slate-300">
-        {params.errorMessage ? (
-          <span className="font-semibold text-rose-400">{params.errorMessage}</span>
+        {params.errorText ? (
+          <span className="font-semibold text-rose-400">{params.errorText}</span>
         ) : (
-          <span>{params.statusMessage ?? "주사위를 굴려 턴을 시작하세요."}</span>
+          <span>{params.statusText ?? params.copy.defaultStatus}</span>
         )}
       </div>
       <button
@@ -132,20 +140,22 @@ function TrayFooterRow(params: {
   );
 }
 
-/**
- * 3D physics Roll Tray container plus turn status, Roll CTA, and bot speed controls.
- */
-export function RollTrayPanel() {
-  const store = useGameStore();
-  const { gameState, isRollingVisual, mountTray, unmountTray } = store;
+function resolveNotice(text: LocalizedText | null, locale: "ko" | "en"): string | null {
+  return text ? pickText(text, locale) : null;
+}
 
-  useEffect(() => {
-    void mountTray(`#${TRAY_CONTAINER_ID}`);
-    return () => unmountTray();
-  }, [mountTray, unmountTray]);
+function TrayViewport(params: { readonly rollsBadge: string }) {
+  return (
+    <div className="relative h-64 w-full overflow-hidden rounded-xl border border-emerald-800/70 bg-gradient-to-br from-emerald-950 via-emerald-900/80 to-slate-950 shadow-inner sm:h-72">
+      <div id={TRAY_CONTAINER_ID} className="h-full w-full" />
+      <div className="pointer-events-none absolute top-3 left-3 rounded-lg bg-slate-950/75 px-3 py-1 text-xs font-medium text-slate-200 backdrop-blur">
+        {params.rollsBadge}
+      </div>
+    </div>
+  );
+}
 
-  if (!gameState) return null;
-
+function deriveTrayView(gameState: GameState, isRollingVisual: boolean, copy: UiCopy["tray"]) {
   const { phase, rule, players } = gameState;
   const activePlayer = phase.kind === "GameOver" ? undefined : players[phase.activePlayerIndex];
   const rollsLeft = rule.config.maxRollsPerTurn - (phase.kind === "GameOver" ? 0 : phase.rollsUsed);
@@ -155,13 +165,41 @@ export function RollTrayPanel() {
     !isRollingVisual &&
     (phase.kind === "WaitingRoll" || (phase.kind === "ChoosingKeep" && !allKept));
   const roundLabel =
-    phase.kind === "GameOver" ? "게임 종료" : `라운드 ${phase.round} / ${rule.categories.length}`;
+    phase.kind === "GameOver"
+      ? copy.gameOver
+      : copy.roundProgress(phase.round, rule.categories.length);
+  return {
+    activePlayerName: activePlayer?.name,
+    rollsLeft,
+    maxRolls: rule.config.maxRollsPerTurn,
+    canRoll,
+    roundLabel,
+    isFirstRoll: phase.kind === "WaitingRoll",
+  };
+}
+
+/**
+ * 3D physics Roll Tray container plus turn status, Roll CTA, and bot speed controls.
+ */
+export function RollTrayPanel() {
+  const store = useGameStore();
+  const { gameState, isRollingVisual, mountTray, unmountTray, locale } = store;
+  const copy = getUiCopy(locale).tray;
+
+  useEffect(() => {
+    void mountTray(`#${TRAY_CONTAINER_ID}`);
+    return () => unmountTray();
+  }, [mountTray, unmountTray]);
+
+  if (!gameState) return null;
+  const view = deriveTrayView(gameState, isRollingVisual, copy);
 
   return (
     <section className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
       <TrayHeaderRow
-        roundLabel={roundLabel}
-        activePlayerName={activePlayer?.name}
+        copy={copy}
+        roundLabel={view.roundLabel}
+        activePlayerName={view.activePlayerName}
         botTempo={store.botTempo}
         skipBot3D={store.skipBot3D}
         muted={store.muted}
@@ -170,19 +208,15 @@ export function RollTrayPanel() {
         onToggleMute={store.toggleMute}
         onReset={store.resetToSetup}
       />
-      <div className="relative h-64 w-full overflow-hidden rounded-xl border border-emerald-800/70 bg-gradient-to-br from-emerald-950 via-emerald-900/80 to-slate-950 shadow-inner sm:h-72">
-        <div id={TRAY_CONTAINER_ID} className="h-full w-full" />
-        <div className="pointer-events-none absolute top-3 left-3 rounded-lg bg-slate-950/75 px-3 py-1 text-xs font-medium text-slate-200 backdrop-blur">
-          남은 굴림: {Math.max(0, rollsLeft)} / {rule.config.maxRollsPerTurn}
-        </div>
-      </div>
+      <TrayViewport rollsBadge={copy.rollsRemaining(Math.max(0, view.rollsLeft), view.maxRolls)} />
       <TrayFooterRow
-        errorMessage={store.errorMessage}
-        statusMessage={store.statusMessage}
-        canRoll={canRoll}
+        copy={copy}
+        errorText={resolveNotice(store.errorMessage, locale)}
+        statusText={resolveNotice(store.statusMessage, locale)}
+        canRoll={view.canRoll}
         isRollingVisual={isRollingVisual}
-        isFirstRoll={phase.kind === "WaitingRoll"}
-        rollsLeft={rollsLeft}
+        isFirstRoll={view.isFirstRoll}
+        rollsLeft={view.rollsLeft}
         onRoll={() => void store.humanRoll()}
       />
     </section>
