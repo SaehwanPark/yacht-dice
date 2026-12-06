@@ -13,14 +13,14 @@
 
 ## 계획된 기술 스택 및 모듈 구조
 
-> 현재 저장소는 초기 세팅 단계이며, 아래 런타임 및 디렉토리 구조는 Phase 0~4 로드맵에 따라 순차적으로 구현됩니다.
+> Phase 0(개발 툴체인·CI 및 3D 라이브러리 스파이크) 완료 후 Phase 1~4 로드맵에 따라 순차적으로 구현됩니다.
 
 | 영역 | 기술 스택 |
 | :--- | :--- |
 | 언어 / 타입 | TypeScript (최대 Strict: `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitReturns`) |
 | 검증 / FP | `Zod`, `neverthrow`, `pure-rand` |
 | UI / 빌드 | Vite, React, Tailwind CSS, Zustand |
-| 3D / 오디오 | `@3d-dice/dice-box` 또는 `@3d-dice/dice-box-threejs` (Phase 0 스파이크로 확정), `Howler.js` |
+| 3D / 오디오 | `@3d-dice/dice-box-threejs` (Phase 0 스파이크로 확정), `Howler.js` |
 | 테스트 / 품질 | Vitest, `fast-check`, Biome (v2+) |
 
 ```text
@@ -37,11 +37,20 @@ src/
 
 | 단계 | 목표 | 주요 산출물 |
 | :--- | :--- | :--- |
-| **Phase 0** | 기반 세팅 & 스파이크 | Vite + React + TS + Biome + Vitest 보일러플레이트, 3D 주사위 라이브러리 호환성 스파이크 |
+| **Phase 0** ✅ | 기반 세팅 & 스파이크 | Vite + React + TS + Biome + Vitest 보일러플레이트, `@3d-dice/dice-box-threejs` 호환성 확정 |
 | **Phase 1** | 순수 도메인 코어 | 메타데이터 룰 엔진, 12라운드 상태 머신, `fast-check` 계약 테스트 |
 | **Phase 2** | 성향별 봇 AI 엔진 | 4종 성향 AI 코어, 헤드리스 1,000판 벤치마크(`< 50ms/turn`) |
 | **Phase 3** | 3D·오디오 어댑터 & MVP UI | `DiceVisualPort` / `SoundPort` 어댑터, Keep Dock, 봇 배속(1x/2x/3x)·연출 생략 토글 |
 | **Phase 4** | 룰 확장 & 폴리싱 | `classicYahtzee.json` 등 추가 프리셋, 반응형 레이아웃, 테스트 리팩토링 |
+
+## 검증 스크립트
+
+```bash
+npm run check      # Biome v2 포맷/린트/복잡도 검사
+npm run typecheck  # TypeScript Strict 타입 체크 (tsc --noEmit)
+npm test           # Vitest + fast-check 순수 코어 계약 테스트
+npm run build      # Vite 프로덕션 번들 빌드
+```
 
 ## 개발 워크플로 (수직 슬라이스 WIP PR)
 

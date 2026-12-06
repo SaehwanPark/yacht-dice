@@ -44,8 +44,8 @@ DSL 파서를 직접 만들지 않고, 코드 내 범용 평가 함수(Evaluator
 
 ### 2.4 3D 주사위 및 사운드
 * **3D 주사위 추상화:** `DiceVisualPort` 인터페이스 뒤에 3D 모듈을 격리한다.
-  * **후보 A:** `@3d-dice/dice-box` (Babylon.js + Ammo.js, 웹 워커/OffscreenCanvas 지원, 물리 결과값을 코어로 전달).
-  * **후보 B:** `@3d-dice/dice-box-threejs` (Three.js + cannon-es, 사전 결정 굴림 지원으로 코어 `pure-rand`와 완전 결정론적 연동 가능. 단, 초기 번들러 호환성 검증 필수).
+  * **확정 구현체 (Phase 0 스파이크 완료):** `@3d-dice/dice-box-threejs` (Three.js + cannon-es). Vite 8 번들링 및 헤드리스 Chrome WebGL 초기화·사전 결정 굴림(`Nd6@...`) 호환성이 검증되어, 코어 `pure-rand` 난수 결과를 3D 물리 트레이와 완전 결정론적으로 연동한다.
+  * **초기 후보 비교:** `@3d-dice/dice-box`(Babylon.js + Ammo.js)는 별도 `postinstall` 에셋 복사 스크립트 및 외부 WASM/워커 경로 의존성이 있어, 단일 ESM 번들 및 결정론적 굴림을 지원하는 `@3d-dice/dice-box-threejs`를 최종 채택했다.
 * **오디오 (`Howler.js`):** 컵 흔들기·주사위 충돌·점수 기입·야추 달성 등 이벤트별 효과음을 분리한다. 충돌음은 3~4종의 짧은 샘플을 랜덤 선택하고 재생 피치(`rate`: 0.90~1.15)와 볼륨을 미세 변조해 기계적 반복감을 제거한다.
 
 ---
@@ -65,7 +65,7 @@ DSL 파서를 직접 만들지 않고, 코드 내 범용 평가 함수(Evaluator
 | **검증 / FP** | **Zod** + **neverthrow** + **pure-rand** (+ 선택적 **remeda**) | 룰 JSON 런타임 검증 및 타입 단일화, `Result` 기반 에러 전파, 시드 기반 결정론적 난수 |
 | **빌드 / UI** | **Vite** + **React** + **Tailwind CSS** | 순수 선언형 UI(`UI = f(state)`), 빠른 개발 피드백, CSS 파일 비대화 방지 |
 | **상태 브리지** | **Zustand** | 순수 도메인 상태 전이 함수를 React에 연결하고 봇 비동기 턴을 조율하는 얇은 래퍼 |
-| **3D / 사운드** | **@3d-dice/dice-box** (또는 `dice-box-threejs`) + **Howler.js** | 3D 물리/렌더링 및 멀티채널 사운드 모듈 재사용 |
+| **3D / 사운드** | **@3d-dice/dice-box-threejs** + **Howler.js** | Three.js/cannon-es 기반 사전 결정 3D 물리 굴림 및 멀티채널 사운드 모듈 재사용 |
 | **테스트** | **Vitest** + **fast-check** | 빠른 실행 속도 + 속성 기반 테스트(PBT)로 적은 코드로 강력한 함수 계약 검증 |
 | **린트 / 포맷** | **Biome (v2+)** | 2스페이스 포매팅, import 정렬, 함수 길이·인지 복잡도 규칙 일원화 |
 
@@ -102,10 +102,10 @@ src/
 
 ### 4.2 클린 코드, 모듈화 및 포매팅 (`biome.json`)
 * **들여쓰기:** 2스페이스(`indentStyle: "space"`, `indentWidth: 2`).
-* **크기·복잡도 상한 (Biome v2 자동 강제):**
-  * `noExcessiveLinesPerFunction`: 함수 본문 최대 35~40줄 제한.
-  * `noExcessiveCognitiveComplexity`: 인지 복잡도 상한 설정으로 중첩 분기 억제.
-  * `useMaxParams`: 매개변수 3~4개 초과 시 명시적 옵션 객체로 캡슐화 유도.
+* **크기·복잡도 상한 (`biome.json` 자동 강제):**
+  * `noExcessiveLinesPerFunction`: 함수 본문 최대 40줄(`skipBlankLines: true`, 테스트/스크립트 파일 예외).
+  * `noExcessiveCognitiveComplexity`: 인지 복잡도 상한 15 설정으로 중첩 분기 억제.
+  * `useMaxParams`: 매개변수 최대 4개 제한으로 명시적 옵션 객체 캡슐화 유도.
   * 단일 파일이 하나의 책임을 넘기거나 약 250~300줄에 근접하면 도메인 개념 단위로 분리한다.
 * **코멘트 및 TSDoc 원칙:** 코드가 스스로 말하는 "무엇(What)"은 주석으로 쓰지 않는다. **공개 도메인 함수의 계약(전제 조건·반환 의미)**과 **비직관적인 규칙·설계 판단의 "이유(Why)"**에만 간결한 TSDoc(`/** ... */`)을 남긴다.
 
@@ -124,12 +124,12 @@ src/
 
 | 단계 | 목표 | 핵심 산출물 | 완료 기준 (Exit Criteria) |
 | :--- | :--- | :--- | :--- |
-| **Phase 0**<br>기반 세팅 & 스파이크 | 개발 환경 고정 및 3D 모듈 기술 리스크 조기 검증 | Vite + React + TS + Biome + Vitest 보일러플레이트, 3D 주사위 라이브러리 2종 호환성 스파이크 | `biome check` / `tsc --noEmit` / `vitest` CI 파이프라인 통과, 사용할 3D 주사위 라이브러리 최종 확정 |
+| **Phase 0** ✅<br>기반 세팅 & 스파이크 | 개발 환경 고정 및 3D 모듈 기술 리스크 조기 검증 | Vite + React + TS + Biome + Vitest 보일러플레이트, `@3d-dice/dice-box-threejs` 호환성 스파이크 | `biome check` / `tsc --noEmit` / `vitest run` / `vite build` CI 파이프라인 통과, `@3d-dice/dice-box-threejs` 최종 확정 |
 | **Phase 1**<br>순수 도메인 코어 | UI·3D 없이 완전히 동작하는 메타데이터 룰 엔진 및 상태 머신 | `schema.ts`, `evaluators.ts`, `yacht51.json`, `state.ts`, `transitions.ts`, `fast-check` 계약 테스트 | 51 요트 전체 12라운드 게임 루프가 순수 함수 호출만으로 완주 가능하며 모든 불변식 테스트 통과 |
 | **Phase 2**<br>성향별 봇 AI 엔진 | 룰 메타데이터 기반 공통 AI 코어 및 4종 성향 밸런싱 | `simulation.ts`, `personalities.ts`, `decide.ts`, 헤드리스 1,000판 자동 대전 벤치마크 스크립트 | 성향별 평균 점수·상단 보너스 달성률·야추 시도율 지표에서 의도한 성격 차이 확인, 1턴당 연산 시간 < 50ms |
 | **Phase 3**<br>3D·오디오 어댑터 & 플레이어블 UI | 실제 브라우저에서 플레이 가능한 MVP 완성 | `DiceVisualPort` / `SoundPort` 어댑터, Zustand 스토어, 점수판·Keep Dock·게임 설정 UI, 봇 배속/생략 토글 | 인간 1 + 봇 1~3인 풀 매치 완주 가능, 피치 랜덤화 효과음 적용, 3D 트레이와 Keep Dock 동기화 버그 0건 |
 | **Phase 4**<br>룰 확장 & 폴리싱 | 메타데이터 룰 교체 검증 및 UX 마감 | `classicYahtzee.json` 등 추가 프리셋, 커스텀 룰 JSON 불러오기(선택), 봇 리액션(짧은 대사/이모지), 반응형 레이아웃 | 코드 수정 없이 룰 프리셋 교체 시 점수판·봇 AI가 정상 적응, 테스트 리팩토링 및 최종 코드 위생 점검 완료 |
 
 ### 초기 집중 점검 리스크 (Phase 0~2)
-1. **3D 주사위 모듈 선택 분기:** Phase 0에서 `@3d-dice/dice-box-threejs`(사전 결정 굴림 지원)의 최신 Vite 번들링 호환성을 1시간 내외로 먼저 검증한다. 호환성 문제가 있으면 즉시 `@3d-dice/dice-box`로 확정하고, 물리 결과값을 `Action`으로 코어에 주입하는 흐름을 표준으로 삼는다.
+1. **3D 주사위 모듈 선택 분기 (Phase 0 확정):** `@3d-dice/dice-box-threejs`의 Vite 8 번들링 및 WebGL 런타임 초기화(`theme_texture: "none"`, `sounds: false`)가 무리 없이 동작함을 확인해 최종 확정했다. 코어의 `pure-rand` 주사위 결과를 `Nd6@...` 사전 결정 굴림 표기로 전달한다.
 2. **봇 시뮬레이션 프레임 드랍 방지:** Phase 2에서 봇의 몬테카를로 연산이 50ms를 넘거나 UI 스레드를 점유할 조짐이 보이면, 순수 함수 구조의 이점을 살려 `bot/` 연산만 Web Worker로 분리하는 옵션을 검토한다.
