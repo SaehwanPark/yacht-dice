@@ -17,10 +17,9 @@ description: Implement Imperative Shell boundaries in src/ports/, src/adapters/,
 1. **Keep Dependencies Unidirectional:**
    - `ui/ -> store/ -> adapters/ -> ports/ -> domain/ & bot/`.
    - Define abstract interfaces in `src/ports/` (`DiceVisualPort`, `SoundPort`, and optional tempo/delay port) using domain types only; never leak library-specific types out of `src/adapters/`.
-2. **3D Dice Spike & Adapter Selection (Phase 0 Gate):**
-   - Test `@3d-dice/dice-box-threejs` Vite bundling compatibility first (supports predetermined roll values so `pure-rand` can drive deterministic outcomes).
-   - If Vite bundling or worker/asset loading exhibits friction within ~1 hour, lock `@3d-dice/dice-box` (Babylon.js + Ammo.js, OffscreenCanvas/worker) and inject physics roll outcomes into the core as domain `Action` payloads.
-   - Document the chosen library and rationale in `docs/project-spec.md` (and PR thread) immediately after the spike.
+2. **3D Dice Adapter (`@3d-dice/dice-box-threejs`, finalized in Phase 0):**
+   - Use `@3d-dice/dice-box-threejs` with `theme_texture: "none"` and `sounds: false` (audio is handled by `Howler.js`).
+   - Pass deterministic `pure-rand` outcomes using predetermined roll notation (`Nd6@a,b,c,...`) so the 3D physics roll tray lands on the exact domain roll result.
 3. **Preserve Roll Tray vs Keep Dock Separation:**
    - Treat the 3D canvas strictly as a **Roll Tray** for rolling unkept dice.
    - Synchronize roll completion immediately to the UI **Keep Dock**; keep toggles and category selection live in deterministic store/domain state—never rely on 3D mesh picking for keep state.

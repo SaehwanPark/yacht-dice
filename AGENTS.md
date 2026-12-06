@@ -7,7 +7,7 @@
 - **아키텍처 경계 (단방향 의존성: 바깥 → 안쪽):**
   - `src/domain/`, `src/bot/` (Functional Core): 순수 TypeScript + `Zod` + `neverthrow` + `pure-rand`. React/DOM/WebGL/`Math.random`/`Date.now`/`throw` 금지.
   - `src/ports/` (Boundary): `DiceVisualPort`, `SoundPort` 등 부수 효과 추상 인터페이스.
-  - `src/adapters/`, `src/store/`, `src/ui/` (Imperative Shell): 3D(`@3d-dice/*`), `Howler.js`, Zustand, React + Tailwind CSS.
+  - `src/adapters/`, `src/store/`, `src/ui/` (Imperative Shell): 3D(`@3d-dice/dice-box-threejs`), `Howler.js`, Zustand, React + Tailwind CSS.
 - **재사용 스킬 (`.agents/skills/`):**
   - [vertical-slice-pr-workflow](.agents/skills/vertical-slice-pr-workflow/SKILL.md) — 수직 슬라이스 WIP PR 생성·진행·문서 동기화·머지 절차
   - [functional-core-rules-engine](.agents/skills/functional-core-rules-engine/SKILL.md) — `src/domain/` 상태 머신·메타데이터 룰 엔진·엄격한 TS/Biome 규칙
@@ -31,9 +31,10 @@
 5. PR 본문 체크리스트(및 연동된 이슈 포스트가 있다면 함께)를 갱신한 뒤 `main`에 머지하고 임시 브랜치(로컬/리모트)를 삭제합니다.
 
 ### 검증 및 품질 게이트
-- 현재 저장소는 초기 부트스트랩 상태이며, Phase 0 슬라이스에서 Vite + React + TypeScript + Biome(v2+) + Vitest 툴체인을 고정합니다.
-- Phase 0 구성 완료 후 모든 PR 머지 전 다음 세 게이트를 통과해야 합니다(정확한 npm script 이름이 Phase 0에서 확정되면 본 섹션을 즉시 동기화):
-  - 포맷/린트/복잡도(2스페이스, 함수 35~40줄·인지 복잡도·매개변수 상한): `biome check`
-  - 타입 체크(`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitReturns`): `tsc --noEmit`
-  - 도메인/봇 계약 테스트: `vitest run`
+- Phase 0에서 Vite + React + TypeScript + Biome(v2+) + Vitest 툴체인과 GitHub Actions CI가 고정되었습니다.
+- 모든 PR 머지 전 다음 네 게이트를 통과해야 합니다:
+  - 포맷/린트/복잡도(2스페이스, 함수 최대 40줄·인지 복잡도 15·매개변수 4개): `npm run check` (`biome check .`)
+  - 타입 체크(`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitReturns`): `npm run typecheck` (`tsc --noEmit`)
+  - 도메인/봇 계약 테스트: `npm test` (`vitest run`)
+  - 프로덕션 번들 빌드: `npm run build` (`vite build`)
 - **주석 원칙:** 코드가 설명하는 "무엇(What)"은 주석으로 적지 않고, 공개 도메인 계약과 비직관적 설계 판단의 "이유(Why)"만 간결한 TSDoc으로 남깁니다.
