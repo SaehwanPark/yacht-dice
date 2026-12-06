@@ -96,7 +96,7 @@ src/
 │   ├── diceVisual.ts
 │   ├── sound.ts
 │   └── index.ts
-├── adapters/               # 외부 모듈 어댑터 (diceBoxAdapter.ts, howlerSoundAdapter.ts, soundAssets.ts)
+├── adapters/               # 외부 모듈 어댑터 (diceBoxAdapter.ts, diceBoxPhysics.ts, howlerSoundAdapter.ts, soundAssets.ts)
 ├── store/                  # Zustand 스토어 + 봇 턴 오케스트레이터 (gameStore.ts, botOrchestrator.ts)
 └── ui/                     # React 컴포넌트 (SetupScreen, CustomRuleImport, GameWorkspace, RollTrayPanel, KeepDock, Scoreboard, GameOverModal, DiceFaceGlyph)
 ```
