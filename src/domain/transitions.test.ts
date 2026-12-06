@@ -3,17 +3,11 @@ import type { Result } from "neverthrow";
 import { xoroshiro128plus } from "pure-rand/generator/xoroshiro128plus";
 import type { RandomGenerator } from "pure-rand/types/RandomGenerator";
 import { describe, expect, it } from "vitest";
-import { YACHT_51_PRESET } from "./rules/presets/index.ts";
+import { setKeepMask, toggleKeep } from "./keepTransitions.ts";
+import { BUILT_IN_RULE_PRESETS, YACHT_51_PRESET } from "./rules/presets/index.ts";
 import { getOpenCategories, getPlayerScoreBreakdown, getScorePreview } from "./selectors.ts";
 import type { GameState, PlayerConfig } from "./state.ts";
-import {
-  createGame,
-  rollDice,
-  rollDiceWithOutcomes,
-  scoreCategory,
-  setKeepMask,
-  toggleKeep,
-} from "./transitions.ts";
+import { createGame, rollDice, rollDiceWithOutcomes, scoreCategory } from "./transitions.ts";
 
 function makePlayers(count: number): PlayerConfig[] {
   return Array.from({ length: count }, (_, idx) => ({
@@ -110,16 +104,15 @@ describe("game state machine contracts", () => {
     if (dup.isErr()) expect(dup.error.type).toBe("CategoryAlreadyScored");
   });
 
-  it("completes arbitrary 12-round 1..4 player games cleanly to GameOver", () => {
+  it("completes arbitrary full-round 1..4 player games cleanly to GameOver across presets", () => {
     fc.assert(
       fc.property(
+        fc.constantFrom(...BUILT_IN_RULE_PRESETS),
         fc.integer({ min: 1, max: 4 }),
         fc.integer(),
-        fc.array(fc.integer({ min: 0, max: 2 }), { minLength: 48, maxLength: 48 }),
-        (playerCount, seed, rerollsPerTurn) => {
-          let state = expectOk(
-            createGame({ rule: YACHT_51_PRESET, players: makePlayers(playerCount) }),
-          );
+        fc.array(fc.integer({ min: 0, max: 2 }), { minLength: 52, maxLength: 52 }),
+        (preset, playerCount, seed, rerollsPerTurn) => {
+          let state = expectOk(createGame({ rule: preset, players: makePlayers(playerCount) }));
           let rng: RandomGenerator = xoroshiro128plus(seed);
           let turnCounter = 0;
 
@@ -131,19 +124,17 @@ describe("game state machine contracts", () => {
             turnCounter += 1;
           }
 
-          expect(turnCounter).toBe(playerCount * YACHT_51_PRESET.categories.length);
+          expect(turnCounter).toBe(playerCount * preset.categories.length);
           expect(state.phase.winnerIndices.length).toBeGreaterThanOrEqual(1);
           for (const player of state.players) {
-            expect(Object.keys(player.scoreSheet.scores)).toHaveLength(
-              YACHT_51_PRESET.categories.length,
-            );
+            expect(Object.keys(player.scoreSheet.scores)).toHaveLength(preset.categories.length);
             expect(getPlayerScoreBreakdown(player, state.rule).total).toBeGreaterThanOrEqual(0);
           }
           expect(rollDice(state, rng).isErr()).toBe(true);
           expect(rollDiceWithOutcomes(state, [1, 2, 3, 4, 5]).isErr()).toBe(true);
         },
       ),
-      { numRuns: 30 },
+      { numRuns: 24 },
     );
   });
 

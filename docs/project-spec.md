@@ -76,17 +76,20 @@ src/
 ├── domain/                 # [순수 코어] 외부 UI/3D/브라우저 API import 금지
 │   ├── dice.ts             # DieFace(1..6), DiceSet, KeepMask 타입 및 순수 유틸
 │   ├── errors.ts           # DomainError 판별 유니온 및 exhaustiveCheck(never)
+│   ├── keepTransitions.ts  # KeepMask 토글/설정 순수 전이 함수
 │   ├── rules/
 │   │   ├── schema.ts       # Zod 기반 룰 메타데이터 스키마 & 추론 타입
 │   │   ├── evaluators.ts   # 족보별 순수 점수 계산기 레지스트리
 │   │   └── presets/        # yacht51.json, classicYahtzee.json 등 룰 프리셋
 │   ├── state.ts            # 판별 유니온 기반 게임 상태 머신 타입
 │   ├── selectors.ts        # 점수판 집계, 미리보기, 순위 계산 순수 셀렉터
-│   ├── transitions.ts      # (state, action) => Result<..., DomainError> 순수 전이 함수
+│   ├── transitions.ts      # createGame / rollDice / scoreCategory 순수 전이 함수
 │   └── index.ts            # 도메인 공개 계약 배럴
 ├── bot/                    # [순수 AI 코어] domain/ 및 pure-rand만 참조
 │   ├── personalities.ts    # 성향 프로필 타입 및 4종 프리셋
+│   ├── utility.ts          # 성향별 족보 효용·기회비용·최적 족보 선택
 │   ├── simulation.ts       # 확률/몬테카를로 기댓값·분산 계산
+│   ├── reactions.ts        # 성향별 짧은 대사/이모지 리액션 생성기
 │   ├── decide.ts           # 현재 상태에서 Keep 또는 Category 선택
 │   └── index.ts            # 봇 공개 계약 배럴
 ├── ports/                  # 부수 효과 추상 인터페이스 (DiceVisualPort, SoundPort)
@@ -94,8 +97,8 @@ src/
 │   ├── sound.ts
 │   └── index.ts
 ├── adapters/               # 외부 모듈 어댑터 (diceBoxAdapter.ts, howlerSoundAdapter.ts, soundAssets.ts)
-├── store/                  # Zustand 스토어 + 봇 턴 오케스트레이터 (gameStore.ts)
-└── ui/                     # React 컴포넌트 (SetupScreen, GameWorkspace, RollTrayPanel, KeepDock, Scoreboard, GameOverModal, DiceFaceGlyph)
+├── store/                  # Zustand 스토어 + 봇 턴 오케스트레이터 (gameStore.ts, botOrchestrator.ts)
+└── ui/                     # React 컴포넌트 (SetupScreen, CustomRuleImport, GameWorkspace, RollTrayPanel, KeepDock, Scoreboard, GameOverModal, DiceFaceGlyph)
 ```
 
 ---
@@ -135,7 +138,7 @@ src/
 | **Phase 1** ✅<br>순수 도메인 코어 | UI·3D 없이 완전히 동작하는 메타데이터 룰 엔진 및 상태 머신 | `schema.ts`, `evaluators.ts`, `yacht51.json`, `state.ts`, `selectors.ts`, `transitions.ts`, `fast-check` 계약 테스트 | 51 요트 전체 12라운드 게임 루프가 순수 함수 호출만으로 완주 가능하며 모든 불변식 테스트 통과 |
 | **Phase 2** ✅<br>성향별 봇 AI 엔진 | 룰 메타데이터 기반 공통 AI 코어 및 4종 성향 밸런싱 | `simulation.ts`, `personalities.ts`, `decide.ts`, 헤드리스 1,000판 자동 대전 벤치마크 스크립트(`scripts/benchmark-bots.ts`) | 성향별 평균 점수·상단 보너스 달성률·야추 시도율 지표에서 의도한 성격 차이 확인, 1턴당 연산 시간 < 50ms (실측 평균 ~5ms, P95 ~10ms) |
 | **Phase 3** ✅<br>3D·오디오 어댑터 & 플레이어블 UI | 실제 브라우저에서 플레이 가능한 MVP 완성 | `DiceVisualPort` / `SoundPort` 어댑터, Zustand 스토어, 점수판·Keep Dock·게임 설정 UI, 봇 배속/생략 토글 | 인간 1 + 봇 1~3인 풀 매치 완주 가능, 피치 랜덤화 효과음 적용, 3D 트레이와 Keep Dock 동기화 버그 0건 |
-| **Phase 4**<br>룰 확장 & 폴리싱 | 메타데이터 룰 교체 검증 및 UX 마감 | `classicYahtzee.json` 등 추가 프리셋, 커스텀 룰 JSON 불러오기(선택), 봇 리액션(짧은 대사/이모지), 반응형 레이아웃 | 코드 수정 없이 룰 프리셋 교체 시 점수판·봇 AI가 정상 적응, 테스트 리팩토링 및 최종 코드 위생 점검 완료 |
+| **Phase 4** ✅<br>룰 확장 & 폴리싱 | 메타데이터 룰 교체 검증 및 UX 마감 | `classicYahtzee.json` 13라운드 프리셋, 커스텀 룰 JSON 불러오기, 봇 리액션, 반응형 레이아웃, 모듈·테스트 리팩토링 | 코드 수정 없이 룰 프리셋 교체 시 점수판·봇 AI가 정상 적응, 테스트 리팩토링 및 최종 코드 위생 점검 완료 |
 
 ### 초기 집중 점검 리스크 (Phase 0~2)
 1. **3D 주사위 모듈 선택 분기 (Phase 0 확정):** `@3d-dice/dice-box-threejs`의 Vite 8 번들링 및 WebGL 런타임 초기화(`theme_texture: "none"`, `sounds: false`)가 무리 없이 동작함을 확인해 최종 확정했다. 코어의 `pure-rand` 주사위 결과를 `Nd6@...` 사전 결정 굴림 표기로 전달한다.

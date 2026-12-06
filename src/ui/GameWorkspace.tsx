@@ -13,13 +13,22 @@ export function GameWorkspace() {
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-extrabold tracking-tight text-white">Yacht Dice</h1>
         {lastScoreFlash && (
-          <div
-            className={`rounded-full px-3 py-1 text-xs font-bold ${
-              lastScoreFlash.isYacht ? "bg-amber-400 text-slate-950" : "bg-slate-800 text-slate-200"
-            }`}
-          >
-            {lastScoreFlash.isYacht ? "🎉 YACHT! " : ""}
-            {lastScoreFlash.playerName}: {lastScoreFlash.categoryLabel} +{lastScoreFlash.points}점
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              className={`rounded-full px-3 py-1 text-xs font-bold ${
+                lastScoreFlash.isYacht
+                  ? "bg-amber-400 text-slate-950"
+                  : "bg-slate-800 text-slate-200"
+              }`}
+            >
+              {lastScoreFlash.isYacht ? "🎉 YACHT! " : ""}
+              {lastScoreFlash.playerName}: {lastScoreFlash.categoryLabel} +{lastScoreFlash.points}점
+            </div>
+            {lastScoreFlash.reaction && (
+              <span className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1 text-xs text-amber-200">
+                {lastScoreFlash.reaction}
+              </span>
+            )}
           </div>
         )}
       </header>

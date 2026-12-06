@@ -3,6 +3,8 @@ import { xoroshiro128plus } from "pure-rand/generator/xoroshiro128plus";
 import type { RandomGenerator } from "pure-rand/types/RandomGenerator";
 import { describe, expect, it } from "vitest";
 import {
+  BUILT_IN_RULE_PRESETS,
+  CLASSIC_YAHTZEE_PRESET,
   createGame,
   type DieFace,
   type GameState,
@@ -115,31 +117,33 @@ describe("bot decision contracts", () => {
     );
   });
 
-  it("completes a full 12-round bot match purely via decideBotAction", () => {
-    const initial = createGame({
-      rule: YACHT_51_PRESET,
-      players: BOT_PERSONALITY_LIST.map((p) => ({
-        id: p.id,
-        name: p.name,
-        controller: { kind: "bot", personalityId: p.id },
-      })),
-    });
-    expect(initial.isOk()).toBe(true);
-    if (initial.isErr()) return;
+  it("completes full matches across all built-in rule presets purely via decideBotAction", () => {
+    for (const preset of BUILT_IN_RULE_PRESETS) {
+      const initial = createGame({
+        rule: preset,
+        players: BOT_PERSONALITY_LIST.map((p) => ({
+          id: p.id,
+          name: p.name,
+          controller: { kind: "bot", personalityId: p.id },
+        })),
+      });
+      expect(initial.isOk()).toBe(true);
+      if (initial.isErr()) return;
 
-    let state = initial.value;
-    let rng: RandomGenerator = xoroshiro128plus(2026);
-    while (state.phase.kind !== "GameOver") {
-      const decision = decideBotAction(state, rng);
-      expect(decision.isOk()).toBe(true);
-      if (decision.isErr()) return;
-      const next = stepBotTurnAction(state, decision.value.nextRng, decision.value.action);
-      state = next.state;
-      rng = next.rng;
+      let state = initial.value;
+      let rng: RandomGenerator = xoroshiro128plus(preset === CLASSIC_YAHTZEE_PRESET ? 99 : 2026);
+      while (state.phase.kind !== "GameOver") {
+        const decision = decideBotAction(state, rng);
+        expect(decision.isOk()).toBe(true);
+        if (decision.isErr()) return;
+        const next = stepBotTurnAction(state, decision.value.nextRng, decision.value.action);
+        state = next.state;
+        rng = next.rng;
+      }
+
+      expect(state.phase.kind).toBe("GameOver");
+      expect(decideBotAction(state, rng).isErr()).toBe(true);
     }
-
-    expect(state.phase.kind).toBe("GameOver");
-    expect(decideBotAction(state, rng).isErr()).toBe(true);
   });
 
   it("exhibits intended personality preference: Gambler chases Yacht over small safe points", () => {

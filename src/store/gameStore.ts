@@ -2,20 +2,27 @@ import { xoroshiro128plus } from "pure-rand/generator/xoroshiro128plus";
 import type { RandomGenerator } from "pure-rand/types/RandomGenerator";
 import { create } from "zustand";
 import { DiceBoxThreeJsAdapter, HowlerSoundAdapter } from "../adapters/index.ts";
-import { type BotAction, decideBotAction, getPersonalityProfile } from "../bot/index.ts";
 import {
+  BUILT_IN_RULE_PRESETS,
   createGame,
   type GameState,
-  isAllSameFace,
   type PlayerConfig,
   type RulePreset,
   rollDice,
   scoreCategory,
-  setKeepMask,
   toggleKeep,
   YACHT_51_PRESET,
 } from "../domain/index.ts";
 import type { DiceVisualPort, SoundPort } from "../ports/index.ts";
+import {
+  formatScoreFlash,
+  type OrchestratorPorts,
+  performVisualRoll,
+  runBotLoop,
+  type StoreGet,
+  type StoreSet,
+  sleep,
+} from "./botOrchestrator.ts";
 
 export type BotTempo = 1 | 2 | 3;
 
@@ -38,10 +45,12 @@ export interface ScoreFlash {
   readonly categoryLabel: string;
   readonly points: number;
   readonly isYacht: boolean;
+  readonly reaction: string | null;
 }
 
 export interface YachtGameStore {
   readonly gameState: GameState | null;
+  readonly availablePresets: readonly RulePreset[];
   readonly lastSetup: MatchSetupConfig | null;
   readonly botTempo: BotTempo;
   readonly skipBot3D: boolean;
@@ -58,6 +67,7 @@ export interface YachtGameStore {
   setBotTempo: (tempo: BotTempo) => void;
   setSkipBot3D: (skip: boolean) => void;
   toggleMute: () => void;
+  addCustomPreset: (preset: RulePreset) => void;
   humanRoll: () => Promise<void>;
   humanToggleKeep: (dieIndex: number) => void;
   humanScoreCategory: (categoryId: string) => Promise<void>;
@@ -68,19 +78,15 @@ const sound: SoundPort = new HowlerSoundAdapter();
 let rngRef: RandomGenerator = xoroshiro128plus(Date.now());
 let matchToken = 0;
 
-type StoreGet = () => YachtGameStore;
-type StoreSet = (partial: Partial<YachtGameStore>) => void;
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function getStepDelayMs(tempo: BotTempo, skip3D: boolean): number {
-  if (skip3D) {
-    return tempo === 3 ? 65 : tempo === 2 ? 140 : 280;
-  }
-  return tempo === 3 ? 160 : tempo === 2 ? 340 : 650;
-}
+const ports: OrchestratorPorts = {
+  diceVisual,
+  sound,
+  getRng: () => rngRef,
+  setRng: (next) => {
+    rngRef = next;
+  },
+  getToken: () => matchToken,
+};
 
 function buildPlayers(config: MatchSetupConfig): PlayerConfig[] {
   const human: PlayerConfig = {
@@ -94,141 +100,6 @@ function buildPlayers(config: MatchSetupConfig): PlayerConfig[] {
     controller: { kind: "bot", personalityId: bot.personalityId },
   }));
   return [human, ...bots];
-}
-
-function formatScoreFlash(params: {
-  readonly stateBefore: GameState;
-  readonly categoryId: string;
-  readonly points: number;
-  readonly awardsYachtBonus: boolean;
-}): ScoreFlash | null {
-  if (params.stateBefore.phase.kind === "GameOver") return null;
-  const player = params.stateBefore.players[params.stateBefore.phase.activePlayerIndex];
-  const category = params.stateBefore.rule.categories.find((c) => c.id === params.categoryId);
-  if (!player || !category) return null;
-
-  const isYacht =
-    params.awardsYachtBonus ||
-    (params.stateBefore.phase.kind !== "WaitingRoll" &&
-      isAllSameFace(params.stateBefore.phase.dice) &&
-      category.isYachtBonusTrigger === true);
-
-  return {
-    playerId: player.id,
-    playerName: player.name,
-    categoryLabel: category.labelKo,
-    points: params.points,
-    isYacht,
-  };
-}
-
-async function performVisualRoll(
-  outcomes: readonly (1 | 2 | 3 | 4 | 5 | 6)[],
-  skip3D: boolean,
-): Promise<void> {
-  if (skip3D) return;
-  sound.playCupShake();
-  sound.playDiceRollCollision(outcomes.length);
-  await diceVisual.rollPredetermined(outcomes);
-}
-
-async function executeBotRollStep(params: {
-  readonly state: GameState;
-  readonly action: Extract<BotAction, { type: "RollDice" | "RerollWithKeepMask" }>;
-  readonly profileName: string;
-  readonly playerName: string;
-  readonly token: number;
-  readonly getState: StoreGet;
-  readonly setState: StoreSet;
-}): Promise<boolean> {
-  const baseState =
-    params.action.type === "RerollWithKeepMask"
-      ? setKeepMask(params.state, params.action.keepMask).unwrapOr(params.state)
-      : params.state;
-  const rolled = rollDice(baseState, rngRef);
-  if (rolled.isErr()) return false;
-
-  const { skipBot3D, botTempo } = params.getState();
-  const verb =
-    params.action.type === "RollDice" ? "주사위를 굴립니다..." : "남은 주사위를 재굴림합니다...";
-  params.setState({
-    gameState: baseState,
-    isRollingVisual: !skipBot3D,
-    statusMessage: `${params.playerName} (${params.profileName}): ${verb}`,
-  });
-
-  await performVisualRoll(rolled.value.rolledOutcomes, skipBot3D);
-  if (params.token !== matchToken) return false;
-  rngRef = rolled.value.nextRng;
-  params.setState({ gameState: rolled.value.state, isRollingVisual: false });
-  await sleep(getStepDelayMs(botTempo, skipBot3D));
-  return params.token === matchToken;
-}
-
-async function executeBotScoreStep(params: {
-  readonly state: GameState;
-  readonly categoryId: string;
-  readonly token: number;
-  readonly getState: StoreGet;
-  readonly setState: StoreSet;
-}): Promise<boolean> {
-  const scored = scoreCategory(params.state, params.categoryId);
-  if (scored.isErr()) return false;
-
-  const flash = formatScoreFlash({
-    stateBefore: params.state,
-    categoryId: params.categoryId,
-    points: scored.value.points,
-    awardsYachtBonus: scored.value.awardsYachtBonus,
-  });
-  if (flash?.isYacht) sound.playYachtCelebration();
-  else sound.playScoreEntry(scored.value.points);
-
-  diceVisual.clear();
-  params.setState({
-    gameState: scored.value.state,
-    lastScoreFlash: flash,
-    statusMessage: flash
-      ? `${flash.playerName}: ${flash.categoryLabel} ${flash.points}점 기입`
-      : null,
-  });
-  await sleep(getStepDelayMs(params.getState().botTempo, params.getState().skipBot3D));
-  return params.token === matchToken;
-}
-
-async function runBotLoop(token: number, getState: StoreGet, setState: StoreSet): Promise<void> {
-  while (token === matchToken) {
-    const state = getState().gameState;
-    if (!state || state.phase.kind === "GameOver") break;
-    const active = state.players[state.phase.activePlayerIndex];
-    if (active?.controller.kind !== "bot") break;
-
-    const decision = decideBotAction(state, rngRef);
-    if (decision.isErr()) break;
-    rngRef = decision.value.nextRng;
-
-    const profileName = getPersonalityProfile(active.controller.personalityId).nameKo;
-    const { action } = decision.value;
-    const ok =
-      action.type === "ScoreCategory"
-        ? await executeBotScoreStep({
-            state,
-            categoryId: action.categoryId,
-            token,
-            getState,
-            setState,
-          })
-        : await executeBotRollStep({
-            state,
-            action,
-            profileName,
-            playerName: active.name,
-            token,
-            getState,
-            setState,
-          });
-    if (!ok) break;
-  }
 }
 
 async function performHumanRoll(getState: StoreGet, setState: StoreSet): Promise<void> {
@@ -249,7 +120,7 @@ async function performHumanRoll(getState: StoreGet, setState: StoreSet): Promise
 
   const token = matchToken;
   setState({ isRollingVisual: true, errorMessage: null, statusMessage: "주사위가 구르는 중..." });
-  await performVisualRoll(rolled.value.rolledOutcomes, false);
+  await performVisualRoll({ outcomes: rolled.value.rolledOutcomes, skip3D: false, ports });
   if (token !== matchToken) return;
 
   rngRef = rolled.value.nextRng;
@@ -292,6 +163,7 @@ async function performHumanScoreCategory(
 
   const flash = formatScoreFlash({
     stateBefore: gameState,
+    stateAfter: scored.value.state,
     categoryId,
     points: scored.value.points,
     awardsYachtBonus: scored.value.awardsYachtBonus,
@@ -308,17 +180,8 @@ async function performHumanScoreCategory(
     statusMessage: flash ? `${flash.categoryLabel}에 ${flash.points}점 기입!` : null,
   });
   await sleep(200);
-  await runBotLoop(token, getState, setState);
+  await runBotLoop({ token, ports, getState, setState });
 }
-
-export const DEFAULT_SETUP: MatchSetupConfig = {
-  humanName: "나 (Player)",
-  rule: YACHT_51_PRESET,
-  bots: [
-    { id: "bot-1", name: "안정 봇", personalityId: "conservative" },
-    { id: "bot-2", name: "낭만 봇", personalityId: "gambler" },
-  ],
-};
 
 function performStartMatch(config: MatchSetupConfig, getState: StoreGet, setState: StoreSet): void {
   matchToken += 1;
@@ -338,11 +201,21 @@ function performStartMatch(config: MatchSetupConfig, getState: StoreGet, setStat
     lastScoreFlash: null,
     errorMessage: null,
   });
-  void runBotLoop(token, getState, setState);
+  void runBotLoop({ token, ports, getState, setState });
 }
+
+export const DEFAULT_SETUP: MatchSetupConfig = {
+  humanName: "나 (Player)",
+  rule: YACHT_51_PRESET,
+  bots: [
+    { id: "bot-1", name: "안정 봇", personalityId: "conservative" },
+    { id: "bot-2", name: "낭만 봇", personalityId: "gambler" },
+  ],
+};
 
 export const useGameStore = create<YachtGameStore>((set, get) => ({
   gameState: null,
+  availablePresets: BUILT_IN_RULE_PRESETS,
   lastSetup: DEFAULT_SETUP,
   botTempo: 1,
   skipBot3D: false,
@@ -375,6 +248,10 @@ export const useGameStore = create<YachtGameStore>((set, get) => ({
     const muted = !get().muted;
     sound.setMuted(muted);
     set({ muted });
+  },
+  addCustomPreset: (preset) => {
+    const existing = get().availablePresets.filter((p) => p.id !== preset.id);
+    set({ availablePresets: [...existing, preset] });
   },
   humanRoll: () => performHumanRoll(get, set),
   humanToggleKeep: (dieIndex) => performHumanToggleKeep(dieIndex, get, set),

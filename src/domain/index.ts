@@ -1,5 +1,6 @@
 export * from "./dice.ts";
 export * from "./errors.ts";
+export * from "./keepTransitions.ts";
 export * from "./rules/evaluators.ts";
 export * from "./rules/presets/index.ts";
 export * from "./rules/schema.ts";
