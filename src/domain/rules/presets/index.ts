@@ -1,5 +1,5 @@
 import { parseRulePreset, type RulePreset } from "../schema.ts";
-import yacht51Raw from "./yacht51.json";
+import yacht51Raw from "./yacht51.json" with { type: "json" };
 
 function unwrapBuiltInPreset(raw: unknown): RulePreset {
   const result = parseRulePreset(raw);

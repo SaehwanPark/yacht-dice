@@ -11,7 +11,8 @@
     "check:fix": "biome check --write .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "benchmark:bots": "node scripts/benchmark-bots.ts"
   },
   "dependencies": {
     "@3d-dice/dice-box-threejs": "^0.0.12",

@@ -39,7 +39,7 @@ src/
 | :--- | :--- | :--- |
 | **Phase 0** ✅ | 기반 세팅 & 스파이크 | Vite + React + TS + Biome + Vitest 보일러플레이트, `@3d-dice/dice-box-threejs` 호환성 확정 |
 | **Phase 1** ✅ | 순수 도메인 코어 | 메타데이터 룰 엔진, 12라운드 상태 머신, `fast-check` 계약 테스트 |
-| **Phase 2** | 성향별 봇 AI 엔진 | 4종 성향 AI 코어, 헤드리스 1,000판 벤치마크(`< 50ms/turn`) |
+| **Phase 2** ✅ | 성향별 봇 AI 엔진 | 4종 성향 AI 코어, 헤드리스 1,000판 벤치마크(평균 ~5ms/turn, `< 50ms/turn`) |
 | **Phase 3** | 3D·오디오 어댑터 & MVP UI | `DiceVisualPort` / `SoundPort` 어댑터, Keep Dock, 봇 배속(1x/2x/3x)·연출 생략 토글 |
 | **Phase 4** | 룰 확장 & 폴리싱 | `classicYahtzee.json` 등 추가 프리셋, 반응형 레이아웃, 테스트 리팩토링 |
 
@@ -49,7 +49,8 @@ src/
 npm run check      # Biome v2 포맷/린트/복잡도 검사
 npm run typecheck  # TypeScript Strict 타입 체크 (tsc --noEmit)
 npm test           # Vitest + fast-check 순수 코어 계약 테스트
-npm run build      # Vite 프로덕션 번들 빌드
+npm run build          # Vite 프로덕션 번들 빌드
+npm run benchmark:bots # 4종 성향 봇 1,000판 헤드리스 벤치마크
 ```
 
 ## 개발 워크플로 (수직 슬라이스 WIP PR)
