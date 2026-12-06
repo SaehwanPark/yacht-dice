@@ -87,7 +87,8 @@ src/
 ├── bot/                    # [순수 AI 코어] domain/ 및 pure-rand만 참조
 │   ├── personalities.ts    # 성향 프로필 타입 및 4종 프리셋
 │   ├── simulation.ts       # 확률/몬테카를로 기댓값·분산 계산
-│   └── decide.ts           # 현재 상태에서 Keep 또는 Category 선택
+│   ├── decide.ts           # 현재 상태에서 Keep 또는 Category 선택
+│   └── index.ts            # 봇 공개 계약 배럴
 ├── ports/                  # 부수 효과 추상 인터페이스 (DiceVisualPort, SoundPort)
 ├── adapters/               # 외부 모듈 어댑터 (diceBoxAdapter.ts, howlerSoundAdapter.ts)
 ├── store/                  # Zustand 스토어 + 봇 턴 오케스트레이터
@@ -129,10 +130,10 @@ src/
 | :--- | :--- | :--- | :--- |
 | **Phase 0** ✅<br>기반 세팅 & 스파이크 | 개발 환경 고정 및 3D 모듈 기술 리스크 조기 검증 | Vite + React + TS + Biome + Vitest 보일러플레이트, `@3d-dice/dice-box-threejs` 호환성 스파이크 | `biome check` / `tsc --noEmit` / `vitest run` / `vite build` CI 파이프라인 통과, `@3d-dice/dice-box-threejs` 최종 확정 |
 | **Phase 1** ✅<br>순수 도메인 코어 | UI·3D 없이 완전히 동작하는 메타데이터 룰 엔진 및 상태 머신 | `schema.ts`, `evaluators.ts`, `yacht51.json`, `state.ts`, `selectors.ts`, `transitions.ts`, `fast-check` 계약 테스트 | 51 요트 전체 12라운드 게임 루프가 순수 함수 호출만으로 완주 가능하며 모든 불변식 테스트 통과 |
-| **Phase 2**<br>성향별 봇 AI 엔진 | 룰 메타데이터 기반 공통 AI 코어 및 4종 성향 밸런싱 | `simulation.ts`, `personalities.ts`, `decide.ts`, 헤드리스 1,000판 자동 대전 벤치마크 스크립트 | 성향별 평균 점수·상단 보너스 달성률·야추 시도율 지표에서 의도한 성격 차이 확인, 1턴당 연산 시간 < 50ms |
+| **Phase 2** ✅<br>성향별 봇 AI 엔진 | 룰 메타데이터 기반 공통 AI 코어 및 4종 성향 밸런싱 | `simulation.ts`, `personalities.ts`, `decide.ts`, 헤드리스 1,000판 자동 대전 벤치마크 스크립트(`scripts/benchmark-bots.ts`) | 성향별 평균 점수·상단 보너스 달성률·야추 시도율 지표에서 의도한 성격 차이 확인, 1턴당 연산 시간 < 50ms (실측 평균 ~5ms, P95 ~10ms) |
 | **Phase 3**<br>3D·오디오 어댑터 & 플레이어블 UI | 실제 브라우저에서 플레이 가능한 MVP 완성 | `DiceVisualPort` / `SoundPort` 어댑터, Zustand 스토어, 점수판·Keep Dock·게임 설정 UI, 봇 배속/생략 토글 | 인간 1 + 봇 1~3인 풀 매치 완주 가능, 피치 랜덤화 효과음 적용, 3D 트레이와 Keep Dock 동기화 버그 0건 |
 | **Phase 4**<br>룰 확장 & 폴리싱 | 메타데이터 룰 교체 검증 및 UX 마감 | `classicYahtzee.json` 등 추가 프리셋, 커스텀 룰 JSON 불러오기(선택), 봇 리액션(짧은 대사/이모지), 반응형 레이아웃 | 코드 수정 없이 룰 프리셋 교체 시 점수판·봇 AI가 정상 적응, 테스트 리팩토링 및 최종 코드 위생 점검 완료 |
 
 ### 초기 집중 점검 리스크 (Phase 0~2)
 1. **3D 주사위 모듈 선택 분기 (Phase 0 확정):** `@3d-dice/dice-box-threejs`의 Vite 8 번들링 및 WebGL 런타임 초기화(`theme_texture: "none"`, `sounds: false`)가 무리 없이 동작함을 확인해 최종 확정했다. 코어의 `pure-rand` 주사위 결과를 `Nd6@...` 사전 결정 굴림 표기로 전달한다.
-2. **봇 시뮬레이션 프레임 드랍 방지:** Phase 2에서 봇의 몬테카를로 연산이 50ms를 넘거나 UI 스레드를 점유할 조짐이 보이면, 순수 함수 구조의 이점을 살려 `bot/` 연산만 Web Worker로 분리하는 옵션을 검토한다.
+2. **봇 시뮬레이션 프레임 드랍 방지 (Phase 2 검증 완료):** Keep 마스크 멀티셋 중복 제거 및 100~120회 경량 몬테카를로(1주사위 1리롤은 6전수) 적용 결과, 1,000판 헤드리스 벤치마크에서 턴당 평균 ~5ms·P95 ~10ms로 `< 50ms` 예산 내 동작을 확인해 별도 Web Worker 분리 없이 메인 스레드 순수 호출을 유지한다.
