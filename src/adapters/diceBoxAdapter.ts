@@ -80,11 +80,11 @@ export class DiceBoxThreeJsAdapter implements DiceVisualPort {
         strength: 0.9,
       });
       await instance.initialize();
+      const internals = asInternals(instance);
       if (token !== this.mountToken) {
-        host.innerHTML = "";
+        internals.renderer?.domElement?.remove();
         return;
       }
-      const internals = asInternals(instance);
       patchDiceBoxPhysics(internals);
       this.attachResizeObserver(host, internals);
       this.box = instance;

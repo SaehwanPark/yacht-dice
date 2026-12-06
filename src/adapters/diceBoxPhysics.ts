@@ -36,6 +36,8 @@ export interface DieMeshLike {
   body?: BodyLike;
   position: { copy(v: Vec3Like): void };
   quaternion: { copy(q: QuatLike): void };
+  getFaceValue?: () => { value?: number };
+  storeRolledValue?: (reason?: string) => void;
 }
 
 export interface ContactMaterialLike {
@@ -58,7 +60,7 @@ export interface DiceBoxInternals {
   world: { step(dt: number): void; contactmaterials: ContactMaterialLike[] };
   scene: unknown;
   camera: unknown;
-  renderer?: { render(scene: unknown, camera: unknown): void };
+  renderer?: { render(scene: unknown, camera: unknown): void; domElement?: HTMLElement };
   diceList: DieMeshLike[];
   running: number | boolean;
   rolling: boolean;
@@ -67,9 +69,11 @@ export interface DiceBoxInternals {
   iterationLimit: number;
   framerate: number;
   baseScale: number;
+  notationVectors?: { result?: ReadonlyArray<string | number> };
   DiceFactory?: { baseScale: number; geometries?: Record<string, unknown> };
   setDimensions(dim?: unknown): void;
   spawnDice(vec: unknown, existing?: DieMeshLike): void;
+  swapDiceFace?(die: DieMeshLike, value: string | number): void;
   throwFinished(): boolean;
 }
 
@@ -276,6 +280,45 @@ function wakeAnyTiltedOrElevatedDie(box: DiceBoxInternals, physicsStep: number):
   return false;
 }
 
+function syncPredeterminedFaces(box: DiceBoxInternals): void {
+  const targets = box.notationVectors?.result;
+  if (!targets || !box.swapDiceFace) return;
+  for (let i = 0; i < box.diceList.length; i += 1) {
+    const die = box.diceList[i];
+    const target = targets[i];
+    if (!die || target === undefined || !die.getFaceValue) continue;
+    const actual = die.getFaceValue().value;
+    if (actual !== Number(target)) {
+      die.storeRolledValue?.("sync");
+      box.swapDiceFace(die, target);
+    }
+  }
+}
+
+function runThrowFinishedCheck(params: {
+  readonly box: DiceBoxInternals;
+  readonly physicsStep: number;
+  readonly origThrowFinished: () => boolean;
+}): boolean {
+  const { box, physicsStep, origThrowFinished } = params;
+  const overSettleBudget = physicsStep >= MAX_SETTLE_STEPS || box.iteration > box.iterationLimit;
+  if (!overSettleBudget && wakeAnyTiltedOrElevatedDie(box, physicsStep)) {
+    return false;
+  }
+  if (overSettleBudget) {
+    box.iteration = box.iterationLimit + 1;
+    forceDiceFlatOnFloor(box);
+  }
+  const finished = origThrowFinished();
+  if (finished) {
+    forceDiceFlatOnFloor(box);
+    if (box.animstate === "throw") {
+      syncPredeterminedFaces(box);
+    }
+  }
+  return finished;
+}
+
 /** Syncs responsive scale, wall friction, sleep thresholds, and flat-floor settling on a box instance. */
 export function patchDiceBoxPhysics(box: DiceBoxInternals): void {
   const origSetDimensions = box.setDimensions.bind(box);
@@ -298,19 +341,16 @@ export function patchDiceBoxPhysics(box: DiceBoxInternals): void {
   const origThrowFinished = box.throwFinished.bind(box);
   box.throwFinished = () => {
     const physicsStep = box.animstate === "simulate" ? box.iteration : box.steps;
-    const overSettleBudget = physicsStep >= MAX_SETTLE_STEPS || box.iteration > box.iterationLimit;
-    if (!overSettleBudget && wakeAnyTiltedOrElevatedDie(box, physicsStep)) {
-      return false;
+    return runThrowFinishedCheck({ box, physicsStep, origThrowFinished });
+  };
+
+  const origStep = box.world.step.bind(box.world);
+  box.world.step = (dt: number) => {
+    origStep(dt);
+    // Keep multi-step rAF frames in lockstep with single-step simulateThrow().
+    if (box.animstate === "throw") {
+      runThrowFinishedCheck({ box, physicsStep: box.steps + 1, origThrowFinished });
     }
-    if (overSettleBudget) {
-      box.iteration = box.iterationLimit + 1;
-      forceDiceFlatOnFloor(box);
-    }
-    const finished = origThrowFinished();
-    if (finished) {
-      forceDiceFlatOnFloor(box);
-    }
-    return finished;
   };
 }
 
