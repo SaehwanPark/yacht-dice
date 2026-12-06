@@ -1,4 +1,6 @@
 import type { DieFace } from "../domain/index.ts";
+import { useGameStore } from "../store/gameStore.ts";
+import { getUiCopy } from "./i18n.ts";
 
 const PIP_POSITIONS: Readonly<Record<DieFace, readonly (readonly [number, number])[]>> = {
   1: [[50, 50]],
@@ -41,9 +43,11 @@ interface DiceFaceGlyphProps {
 
 /** Renders an accurate 1..6 pip SVG die face for the Keep Dock. */
 export function DiceFaceGlyph({ face, kept = false }: DiceFaceGlyphProps) {
+  const locale = useGameStore((s) => s.locale);
+  const copy = getUiCopy(locale);
   const pips = PIP_POSITIONS[face];
   return (
-    <svg viewBox="0 0 100 100" className="h-11 w-11" aria-label={`주사위 ${face}`}>
+    <svg viewBox="0 0 100 100" className="h-11 w-11" aria-label={copy.common.dieAriaLabel(face)}>
       <rect
         x="4"
         y="4"

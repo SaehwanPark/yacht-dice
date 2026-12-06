@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { parseRulePreset, type RulePreset } from "../domain/index.ts";
+import { useGameStore } from "../store/gameStore.ts";
+import { getUiCopy, type UiCopy } from "./i18n.ts";
 
 interface CustomRuleImportProps {
   readonly onImport: (preset: RulePreset) => void;
@@ -7,6 +9,7 @@ interface CustomRuleImportProps {
 
 function tryParseRuleJson(
   rawText: string,
+  copy: UiCopy["setup"],
 ):
   | { readonly ok: true; readonly preset: RulePreset }
   | { readonly ok: false; readonly error: string } {
@@ -18,15 +21,16 @@ function tryParseRuleJson(
         result.error.type === "InvalidRulePreset"
           ? result.error.issues.slice(0, 3).join(" / ")
           : result.error.type;
-      return { ok: false, error: `스키마 검증 실패: ${msg}` };
+      return { ok: false, error: copy.customSchemaError(msg) };
     }
     return { ok: true, preset: result.value };
   } catch {
-    return { ok: false, error: "올바른 JSON 형식이 아닙니다." };
+    return { ok: false, error: copy.customInvalidJson };
   }
 }
 
 function CustomRuleEditorPanel(params: {
+  readonly copy: UiCopy["setup"];
   readonly jsonText: string;
   readonly errorText: string | null;
   readonly onChangeText: (text: string) => void;
@@ -36,13 +40,13 @@ function CustomRuleEditorPanel(params: {
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-slate-700 bg-slate-950/90 p-3">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-bold text-slate-200">커스텀 룰 JSON 불러오기</span>
+        <span className="text-xs font-bold text-slate-200">{params.copy.customTitle}</span>
         <button
           type="button"
           onClick={params.onClose}
           className="text-xs text-slate-400 hover:text-white"
         >
-          닫기
+          {params.copy.close}
         </button>
       </div>
       <input
@@ -70,7 +74,7 @@ function CustomRuleEditorPanel(params: {
         onClick={() => params.onApplyText(params.jsonText)}
         className="self-end rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
       >
-        검증 및 적용
+        {params.copy.customApply}
       </button>
     </div>
   );
@@ -78,12 +82,14 @@ function CustomRuleEditorPanel(params: {
 
 /** Collapsible custom rule JSON importer validated through `parseRulePreset`. */
 export function CustomRuleImport({ onImport }: CustomRuleImportProps) {
+  const locale = useGameStore((s) => s.locale);
+  const copy = getUiCopy(locale).setup;
   const [open, setOpen] = useState(false);
   const [jsonText, setJsonText] = useState("");
   const [errorText, setErrorText] = useState<string | null>(null);
 
   const applyRawText = (rawText: string) => {
-    const parsed = tryParseRuleJson(rawText);
+    const parsed = tryParseRuleJson(rawText, copy);
     if (!parsed.ok) {
       setErrorText(parsed.error);
       return;
@@ -101,13 +107,14 @@ export function CustomRuleImport({ onImport }: CustomRuleImportProps) {
         onClick={() => setOpen(true)}
         className="self-start text-xs font-semibold text-amber-400 underline-offset-4 hover:underline"
       >
-        + 커스텀 룰 JSON 불러오기
+        {copy.customOpenButton}
       </button>
     );
   }
 
   return (
     <CustomRuleEditorPanel
+      copy={copy}
       jsonText={jsonText}
       errorText={errorText}
       onChangeText={setJsonText}
